@@ -531,6 +531,7 @@ void omega_player_toggle_pause(omega_player* p) {
 int omega_player_seek(omega_player* p, int64_t position_ms) { return p && p->impl.seek(position_ms) ? 0 : -1; }
 
 int omega_player_set_rate(omega_player* p, double rate) { return p && p->impl.set_rate(rate) ? 0 : -1; }
+int omega_player_set_volume(omega_player* p, int percent) { return p && p->impl.set_volume(percent) ? 0 : -1; }
 
 void omega_player_get_stats(omega_player* p, omega_player_stats* out) {
     if (!p || !out) return;

@@ -67,6 +67,7 @@ public:
     // Jumps to the keyframe segment at or before `ms`. Returns false if not seekable (yet).
     bool seek(int64_t ms);
     bool set_rate(double rate);
+    bool set_volume(int percent);
     PlayerStats stats();
     // 0 while preparing, 1 prepared, -1 prepare failed.
     int prepare_result() const { return prepared_ ? 1 : (prepare_failed_ ? -1 : 0); }
@@ -122,6 +123,8 @@ private:
     PlayerConfig cfg_;
     const esp::Api* api_ = nullptr;
     esp::Handle handle_ = nullptr;
+    std::mutex volume_mutex_;
+    int volume_percent_ = 100;
     std::string error_;
     bool stream_refused_ = false;
 

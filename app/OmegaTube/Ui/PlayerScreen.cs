@@ -33,6 +33,7 @@ namespace OmegaTube.Ui
         private static Task lastTeardown = Task.CompletedTask;
         // Kept across videos for the session, like YouTube.
         private static double sessionSpeed = 1.0;
+        private static readonly int[] NightPresets = { 5, 10, 25, 50, 100 };
         private static string loopVideoId;   // loop survives the player restart that replays the video
         // Videos the user chose to watch rather than hear (music player's Video button): never sent back to it.
         private static readonly HashSet<string> keptAsVideo = new HashSet<string>();
@@ -50,7 +51,7 @@ namespace OmegaTube.Ui
             public TextLabel Label;
             public bool Active;      // subscribed / liked / disliked
         }
-        private enum Action { Restart, Rewind, PlayPause, Forward, Next, Skip, Captions, Audio, Speed, Quality, Loop, Stats }
+        private enum Action { Restart, Rewind, PlayPause, Forward, Next, Skip, Captions, Audio, Speed, Quality, Loop, Stats, NightVolume }
 
         private class Button
         {
@@ -303,6 +304,7 @@ namespace OmegaTube.Ui
             AddRightButton(Action.Stats, "stats");
             AddRightButton(Action.Loop, "repeat");
             AddRightButton(Action.Quality, "quality");
+            AddRightButton(Action.NightVolume, "night_volume");
             AddRightButton(Action.Speed, "speed");
             AddRightButton(Action.Audio, "audio_track").Available = false;      // until the video has several
             AddRightButton(Action.Captions, "subtitles").Available = false;     // until the video has some
@@ -504,6 +506,11 @@ namespace OmegaTube.Ui
                 return;
             }
             info = YouTube.Playback(player);
+            if (App.Config.Player.NightVolume != 100 &&
+                NativeCore.PlayerSetVolume(player, App.Config.Player.NightVolume) != 0)
+            {
+                Toast(T("Night volume unavailable"));
+            }
             live = info.Live;
             if (item.IsList && info.Title.Length > 0)
             {
@@ -1729,6 +1736,7 @@ namespace OmegaTube.Ui
                 }
                 bool on = b.Action == Action.Captions ? captions != null
                         : b.Action == Action.Loop ? Loop
+                        : b.Action == Action.NightVolume ? App.Config.Player.NightVolume < 100
                         : b.Action == Action.Stats && statsLabel != null && statsLabel.Visibility;
                 Widgets.SetVisible(b.Indicator, on && b.Available);
             }
@@ -1754,6 +1762,7 @@ namespace OmegaTube.Ui
                 Action.Captions => T("Subtitles: {0}", captions != null ? CaptionName(captions) : T("off")),
                 Action.Audio => T("Audio track: {0}", AudioName(info.AudioTrack)),
                 Action.Speed => T("Speed: {0}", SpeedLabel(sessionSpeed)),
+                Action.NightVolume => T("Night volume: {0}%", App.Config.Player.NightVolume),
                 Action.Quality => T("Quality: {0}", info.Current != null ? QualityLabel(info.Current) : maxHeight + "p"),
                 Action.Loop => Loop ? T("Loop: on") : T("Loop: off"),
                 Action.Stats => T("Stats for nerds"),
@@ -2129,6 +2138,7 @@ namespace OmegaTube.Ui
                 case Action.Audio:
                 case Action.Speed:
                 case Action.Quality:
+                case Action.NightVolume:
                     OpenPanel(action);
                     break;
                 case Action.Loop:
@@ -2189,6 +2199,16 @@ namespace OmegaTube.Ui
                         });
                     }
                     break;
+                case Action.NightVolume:
+                    title = T("Night volume");
+                    items.Add(new ListPanel.Item { Text = App.Config.Player.NightVolume + "%",
+                        Detail = T("Left / Right: adjust by 1%"), Icon = "night_volume" });
+                    foreach (int value in NightPresets)
+                    {
+                        items.Add(new ListPanel.Item { Text = value == 100 ? T("Normal") + " (100%)" : value + "%",
+                            Checked = App.Config.Player.NightVolume == value });
+                    }
+                    break;
                 case Action.Speed:
                     title = T("Playback speed");
                     foreach (double s in Speeds)
@@ -2214,7 +2234,8 @@ namespace OmegaTube.Ui
                 return;
             }
             tooltip.Hide();
-            panel.Open(title, items, ProgressX + ProgressWidth, ButtonsY - 30, width);
+            panel.Open(title, items, ProgressX + ProgressWidth, ButtonsY - 30, width,
+                startIndex: kind == Action.NightVolume ? 0 : -1);
             focus = Focus.Panel;
         }
 
@@ -2232,6 +2253,12 @@ namespace OmegaTube.Ui
 
         private void PanelKey(string key)
         {
+            if (panelKind == Action.NightVolume && (key == "Left" || key == "Right"))
+            {
+                if (panel.Index != 0) panel.Move(-panel.Index);
+                SetNightVolume(App.Config.Player.NightVolume + (key == "Left" ? -1 : 1));
+                return;
+            }
             switch (key)
             {
                 case "Up":
@@ -2249,6 +2276,22 @@ namespace OmegaTube.Ui
                     ClosePanel();
                     return;
             }
+        }
+
+        private void SetNightVolume(int value)
+        {
+            value = Math.Max(1, Math.Min(100, value));
+            if (player == IntPtr.Zero || NativeCore.PlayerSetVolume(player, value) != 0)
+            {
+                Toast(T("Night volume unavailable"));
+                return;
+            }
+            App.Config.Player.NightVolume = value;
+            App.Config.Save();
+            panel.SetText(0, value + "%");
+            for (int j = 0; j < NightPresets.Length; j++)
+                panel.SetChecked(j + 1, NightPresets[j] == value);
+            UpdateIndicators();
         }
 
         private void PanelChoose(int i)
@@ -2287,6 +2330,9 @@ namespace OmegaTube.Ui
                         Toast(T("Audio track: {0}", AudioName(a.Id)));
                         Restart();
                     }
+                    break;
+                case Action.NightVolume:
+                    if (i > 0 && i <= NightPresets.Length) SetNightVolume(NightPresets[i - 1]);
                     break;
                 case Action.Speed:
                     sessionSpeed = Speeds[i];

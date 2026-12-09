@@ -44,6 +44,10 @@ namespace OmegaTube
 
         private static readonly Dictionary<string, string> Fr = new Dictionary<string, string>
         {
+            ["Night volume"] = "Volume nocturne",
+            ["Night volume: {0}%"] = "Volume nocturne : {0} %",
+            ["Left / Right: adjust by 1%"] = "Gauche / Droite : régler de 1 %",
+            ["Night volume unavailable"] = "Volume nocturne indisponible",
             ["Comments"] = "Commentaires",
             ["Add a comment…"] = "Ajoutez un commentaire…",
             ["Loading comments…"] = "Chargement des commentaires…",
@@ -450,6 +454,10 @@ namespace OmegaTube
 
         private static readonly Dictionary<string, string> Es = new Dictionary<string, string>
         {
+            ["Night volume"] = "Volumen nocturno",
+            ["Night volume: {0}%"] = "Volumen nocturno: {0} %",
+            ["Left / Right: adjust by 1%"] = "Izquierda / Derecha: ajustar un 1 %",
+            ["Night volume unavailable"] = "Volumen nocturno no disponible",
             ["Comments"] = "Comentarios",
             ["Add a comment…"] = "Añade un comentario…",
             ["Loading comments…"] = "Cargando comentarios…",
@@ -856,6 +864,10 @@ namespace OmegaTube
 		
 		    private static readonly Dictionary<string, string> Cs = new Dictionary<string, string>
         {
+            ["Night volume"] = "Noční hlasitost",
+            ["Night volume: {0}%"] = "Noční hlasitost: {0} %",
+            ["Left / Right: adjust by 1%"] = "Vlevo / Vpravo: změna o 1 %",
+            ["Night volume unavailable"] = "Noční hlasitost není dostupná",
             ["Comments"] = "Komentáře",
             ["Add a comment…"] = "Přidejte komentář…",
             ["Loading comments…"] = "Načítání komentářů…",
@@ -1262,6 +1274,10 @@ namespace OmegaTube
         
 		    private static readonly Dictionary<string, string> Ru = new Dictionary<string, string>
         {
+            ["Night volume"] = "Ночная громкость",
+            ["Night volume: {0}%"] = "Ночная громкость: {0} %",
+            ["Left / Right: adjust by 1%"] = "Влево / Вправо: шаг 1 %",
+            ["Night volume unavailable"] = "Ночная громкость недоступна",
             ["Cannot reach YouTube"] = "Не удается подключиться к YouTube",
             ["Check the TV's internet connection."] = "Проверьте подключение телевизора к интернету.",
             ["Do you want to quit OmegaTube?"] = "Выйти из OmegaTube?",

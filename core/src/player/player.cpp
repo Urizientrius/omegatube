@@ -452,7 +452,18 @@ void Player::feed_loop(Track& t) {
 void Player::control_loop() {
     while (running_ && !prepared_ && !prepare_failed_) sleep_ms(10);
     if (!running_ || prepare_failed_) return;
-    int rc = api_->start(handle_);
+    int rc;
+    {
+        std::lock_guard<std::mutex> lock(volume_mutex_);
+        int volume_rc = 0;
+        if (volume_percent_ != 100 && api_->set_volume)
+            volume_rc = api_->set_volume(handle_, volume_percent_);
+        rc = api_->start(handle_);
+        if (volume_rc != 0 && api_->set_volume) {
+            volume_rc = api_->set_volume(handle_, volume_percent_);
+            OLOG("esp startup set_volume -> %d", volume_rc);
+        }
+    }
     started_at_ = Clock::now();
     OLOG("esp start -> %d", rc);
 
@@ -547,6 +558,19 @@ bool Player::set_rate(double rate) {
     if (!handle_ || !prepared_) return false;
     int rc = api_->set_playback_rate(handle_, rate, false);
     OLOG("esp set_playback_rate(%.2f) -> %d", rate, rc);
+    return rc == 0;
+}
+
+bool Player::set_volume(int percent) {
+    if (!handle_ || !api_ || !api_->set_volume || percent < 1 || percent > 100) return false;
+    std::lock_guard<std::mutex> lock(volume_mutex_);
+    if (!prepared_) {
+        volume_percent_ = percent;
+        return !prepare_failed_;
+    }
+    int rc = api_->set_volume(handle_, percent);
+    OLOG("esp set_volume(%d) -> %d", percent, rc);
+    if (rc == 0) volume_percent_ = percent;
     return rc == 0;
 }
 

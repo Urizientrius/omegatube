@@ -281,6 +281,7 @@ namespace OmegaTube
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)] private delegate IntPtr Ip_ip(IntPtr p);
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)] private delegate int I_ipl(IntPtr p, long a);
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)] private delegate int I_ipd(IntPtr p, double a);
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)] private delegate int I_ipVolume(IntPtr p, int a);
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)] private delegate void V_ipStats(IntPtr p, out PlayerStats stats);
         [UnmanagedFunctionPointer(CallingConvention.Cdecl, CharSet = CharSet.Ansi)] private delegate void LogInitFn(string host, int port);
         [UnmanagedFunctionPointer(CallingConvention.Cdecl, CharSet = CharSet.Ansi)] private delegate void LogLineFn(string text);
@@ -311,6 +312,7 @@ namespace OmegaTube
         private static Ip_ip _playerFormats;
         private static I_ipl _playerSeek;
         private static I_ipd _playerSetRate;
+        private static I_ipVolume _playerSetVolume;
         private static V_ipStats _playerGetStats;
         private static Ip_b _ytSuggest, _reportUpload, _authPoll, _qrEncode, _ytRelated, _ytDetails, _sbSegments, _authSwitch;
         private static Ip_bb _ytSearch, _ytBrowse, _ytPlaylist, _ytPlaylistPage, _ytCaptions, _ytRate, _ytChannel, _ytComments, _ytPostComment;
@@ -365,6 +367,7 @@ namespace OmegaTube
             _ytRelated = Fn<Ip_b>("omega_yt_related");
             _playerFormats = Fn<Ip_ip>("omega_player_formats");
             _playerSetRate = Fn<I_ipd>("omega_player_set_rate");
+            _playerSetVolume = Fn<I_ipVolume>("omega_player_set_volume");
             _ytCaptions = Fn<Ip_bb>("omega_yt_captions");
             _ytDetails = Fn<Ip_b>("omega_yt_details");
             _ytRate = Fn<Ip_bb>("omega_yt_rate");
@@ -408,6 +411,7 @@ namespace OmegaTube
         public static void PlayerDiagnose(IntPtr ecoreWindow, int width, int height, string videoUrl, string audioUrl) => _playerDiagnose(ecoreWindow, width, height, videoUrl, audioUrl);
         public static IntPtr PlayerFormats(IntPtr player) => _playerFormats(player);
         public static int PlayerSetRate(IntPtr player, double rate) => _playerSetRate(player, rate);
+        public static int PlayerSetVolume(IntPtr player, int percent) => _playerSetVolume(player, percent);
 
         public static IntPtr YtSearch(string query, string continuation) => _ytSearch(Utf8z(query), Utf8z(continuation));
         public static IntPtr YtSuggest(string query) => _ytSuggest(Utf8z(query));

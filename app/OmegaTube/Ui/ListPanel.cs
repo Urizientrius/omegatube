@@ -101,6 +101,13 @@ namespace OmegaTube.Ui
             Widgets.SetVisible(rows[index].GetChildAt(0), on || items[index].Icon != null);
         }
 
+        public void SetText(int index, string text)
+        {
+            if (index < 0 || index >= rows.Count) return;
+            items[index].Text = text;
+            ((TextLabel)rows[index].GetChildAt(1)).Text = text;
+        }
+
         public void Move(int delta)
         {
             Index = Math.Max(0, Math.Min(items.Count - 1, Index + delta));

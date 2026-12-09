@@ -33,6 +33,7 @@ namespace OmegaTube.Config
     {
         public int SeekStepSeconds = 10;    // Left/Right on the remote
         public int NightVolume = 100;      // 100 = normal, 1–99 = player attenuation
+        public int NightBrightness = 100;  // 100 = no software dimming
         public int OsdTimeoutSeconds = 4;   // control bar auto-hide
         public bool ShowClock = true;       // wall clock in the control bar
         public bool ShowStats = false;      // technical overlay (buffer, bitrate, stalls)
@@ -275,6 +276,7 @@ namespace OmegaTube.Config
             {
                 Player.SeekStepSeconds = Math.Max(1, (int)Json.Num(p, "seekStepSeconds", Player.SeekStepSeconds));
                 Player.NightVolume = Math.Max(1, Math.Min(100, (int)Json.Num(p, "nightVolume", Player.NightVolume)));
+                Player.NightBrightness = Math.Max(1, Math.Min(100, (int)Json.Num(p, "nightBrightness", Player.NightBrightness)));
                 Player.OsdTimeoutSeconds = Math.Max(1, (int)Json.Num(p, "osdTimeoutSeconds", Player.OsdTimeoutSeconds));
                 Player.ShowClock = Json.Bool(p, "showClock", Player.ShowClock);
                 Player.ShowStats = Json.Bool(p, "showStats", Player.ShowStats);
@@ -323,6 +325,7 @@ namespace OmegaTube.Config
                 {
                     ["seekStepSeconds"] = Player.SeekStepSeconds,
                     ["nightVolume"] = Player.NightVolume,
+                    ["nightBrightness"] = Player.NightBrightness,
                     ["osdTimeoutSeconds"] = Player.OsdTimeoutSeconds,
                     ["showClock"] = Player.ShowClock,
                     ["showStats"] = Player.ShowStats,

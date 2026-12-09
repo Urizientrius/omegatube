@@ -51,7 +51,7 @@ namespace OmegaTube.Ui
             public TextLabel Label;
             public bool Active;      // subscribed / liked / disliked
         }
-        private enum Action { Restart, Rewind, PlayPause, Forward, Next, Skip, Captions, Audio, Speed, Quality, Loop, Stats, NightVolume }
+        private enum Action { Restart, Rewind, PlayPause, Forward, Next, Skip, Captions, Audio, Speed, Quality, Loop, Stats, NightVolume, NightBrightness, NightMode }
 
         private class Button
         {
@@ -88,6 +88,7 @@ namespace OmegaTube.Ui
         private readonly TextLabel tooltip;
         private readonly View backdrop;        // opaque while loading: the TV picture must not show through
         private readonly View barA, barB;      // black bars where the video does not cover the screen (4:3, 21:9)
+        private readonly View nightDim;       // translucent scrim over the video, under subtitles and controls
         private readonly View spinner;
         private readonly Animation spin;
         private readonly View track, progressFill, playhead;
@@ -211,6 +212,17 @@ namespace OmegaTube.Ui
             Root.Add(barA);
             Root.Add(barB);
 
+            // The native video plane is below the transparent NUI window. Keep this
+            // scrim behind captions, controls, and popups, even when the chrome hides.
+            nightDim = new View
+            {
+                Size = new Size(1920, 1080),
+                BackgroundColor = Color.Black,
+                Sensitive = false,
+            };
+            Root.Add(nightDim);
+            ApplyNightBrightness();
+
             spinner = Widgets.Spinner(96, Theme.Player.Text, out spin);
             spinner.Position = new Position(960, 470);
             Root.Add(spinner);
@@ -304,7 +316,7 @@ namespace OmegaTube.Ui
             AddRightButton(Action.Stats, "stats");
             AddRightButton(Action.Loop, "repeat");
             AddRightButton(Action.Quality, "quality");
-            AddRightButton(Action.NightVolume, "night_volume");
+            AddRightButton(Action.NightMode, "night_volume");
             AddRightButton(Action.Speed, "speed");
             AddRightButton(Action.Audio, "audio_track").Available = false;      // until the video has several
             AddRightButton(Action.Captions, "subtitles").Available = false;     // until the video has some
@@ -1736,7 +1748,7 @@ namespace OmegaTube.Ui
                 }
                 bool on = b.Action == Action.Captions ? captions != null
                         : b.Action == Action.Loop ? Loop
-                        : b.Action == Action.NightVolume ? App.Config.Player.NightVolume < 100
+                        : b.Action == Action.NightMode ? (App.Config.Player.NightVolume < 100 || App.Config.Player.NightBrightness < 100)
                         : b.Action == Action.Stats && statsLabel != null && statsLabel.Visibility;
                 Widgets.SetVisible(b.Indicator, on && b.Available);
             }
@@ -1762,7 +1774,7 @@ namespace OmegaTube.Ui
                 Action.Captions => T("Subtitles: {0}", captions != null ? CaptionName(captions) : T("off")),
                 Action.Audio => T("Audio track: {0}", AudioName(info.AudioTrack)),
                 Action.Speed => T("Speed: {0}", SpeedLabel(sessionSpeed)),
-                Action.NightVolume => T("Night volume: {0}%", App.Config.Player.NightVolume),
+                Action.NightMode => T("Night mode"),
                 Action.Quality => T("Quality: {0}", info.Current != null ? QualityLabel(info.Current) : maxHeight + "p"),
                 Action.Loop => Loop ? T("Loop: on") : T("Loop: off"),
                 Action.Stats => T("Stats for nerds"),
@@ -2138,7 +2150,7 @@ namespace OmegaTube.Ui
                 case Action.Audio:
                 case Action.Speed:
                 case Action.Quality:
-                case Action.NightVolume:
+                case Action.NightMode:
                     OpenPanel(action);
                     break;
                 case Action.Loop:
@@ -2199,14 +2211,24 @@ namespace OmegaTube.Ui
                         });
                     }
                     break;
+                case Action.NightMode:
+                    title = T("Night mode");
+                    items.Add(new ListPanel.Item { Text = T("Volume: {0}%", App.Config.Player.NightVolume),
+                        Detail = T("Left / Right: adjust by 1%") });
+                    items.Add(new ListPanel.Item { Text = T("Brightness: {0}%", App.Config.Player.NightBrightness),
+                        Detail = T("Left / Right: adjust by 1%") });
+                    break;
                 case Action.NightVolume:
-                    title = T("Night volume");
-                    items.Add(new ListPanel.Item { Text = App.Config.Player.NightVolume + "%",
+                case Action.NightBrightness:
+                    bool brightness = kind == Action.NightBrightness;
+                    int level = brightness ? App.Config.Player.NightBrightness : App.Config.Player.NightVolume;
+                    title = T(brightness ? "Night brightness" : "Night volume");
+                    items.Add(new ListPanel.Item { Text = level + "%",
                         Detail = T("Left / Right: adjust by 1%"), Icon = "night_volume" });
                     foreach (int value in NightPresets)
                     {
                         items.Add(new ListPanel.Item { Text = value == 100 ? T("Normal") + " (100%)" : value + "%",
-                            Checked = App.Config.Player.NightVolume == value });
+                            Checked = level == value });
                     }
                     break;
                 case Action.Speed:
@@ -2235,7 +2257,7 @@ namespace OmegaTube.Ui
             }
             tooltip.Hide();
             panel.Open(title, items, ProgressX + ProgressWidth, ButtonsY - 30, width,
-                startIndex: kind == Action.NightVolume ? 0 : -1);
+                startIndex: IsNightPanel(kind) ? 0 : -1);
             focus = Focus.Panel;
         }
 
@@ -2253,11 +2275,31 @@ namespace OmegaTube.Ui
 
         private void PanelKey(string key)
         {
-            if (panelKind == Action.NightVolume && (key == "Left" || key == "Right"))
+            if (IsNightPanel(panelKind))
             {
-                if (panel.Index != 0) panel.Move(-panel.Index);
-                SetNightVolume(App.Config.Player.NightVolume + (key == "Left" ? -1 : 1));
-                return;
+                bool brightness = panelKind == Action.NightBrightness ||
+                    (panelKind == Action.NightMode && panel.Index == 1);
+                if (key == "Left" || key == "Right")
+                {
+                    if (panelKind != Action.NightMode && panel.Index != 0) panel.Move(-panel.Index);
+                    int delta = key == "Left" ? -1 : 1;
+                    if (brightness) SetNightBrightness(App.Config.Player.NightBrightness + delta);
+                    else SetNightVolume(App.Config.Player.NightVolume + delta);
+                    return;
+                }
+                if (key == "Return" && panelKind == Action.NightMode)
+                {
+                    OpenPanel(brightness ? Action.NightBrightness : Action.NightVolume);
+                    return;
+                }
+                if (panelKind != Action.NightMode &&
+                    (key == "Return" || key == "XF86Back" || key == "Escape"))
+                {
+                    if (key == "Return") PanelChoose(panel.Index);
+                    OpenPanel(Action.NightMode);
+                    if (brightness) panel.Move(1);
+                    return;
+                }
             }
             switch (key)
             {
@@ -2288,9 +2330,42 @@ namespace OmegaTube.Ui
             }
             App.Config.Player.NightVolume = value;
             App.Config.Save();
-            panel.SetText(0, value + "%");
-            for (int j = 0; j < NightPresets.Length; j++)
-                panel.SetChecked(j + 1, NightPresets[j] == value);
+            RefreshNightPanel();
+        }
+
+        private static bool IsNightPanel(Action kind) =>
+            kind == Action.NightMode || kind == Action.NightVolume || kind == Action.NightBrightness;
+
+        private void ApplyNightBrightness()
+        {
+            int value = App.Config.Player.NightBrightness;
+            nightDim.BackgroundColor = new Color(0f, 0f, 0f, 1f - value / 100f);
+            Widgets.SetVisible(nightDim, value < 100);
+        }
+
+        private void SetNightBrightness(int value)
+        {
+            App.Config.Player.NightBrightness = Math.Max(1, Math.Min(100, value));
+            ApplyNightBrightness();
+            App.Config.Save();
+            RefreshNightPanel();
+        }
+
+        private void RefreshNightPanel()
+        {
+            if (panelKind == Action.NightMode)
+            {
+                panel.SetText(0, T("Volume: {0}%", App.Config.Player.NightVolume));
+                panel.SetText(1, T("Brightness: {0}%", App.Config.Player.NightBrightness));
+            }
+            else if (IsNightPanel(panelKind))
+            {
+                int value = panelKind == Action.NightBrightness ?
+                    App.Config.Player.NightBrightness : App.Config.Player.NightVolume;
+                panel.SetText(0, value + "%");
+                for (int j = 0; j < NightPresets.Length; j++)
+                    panel.SetChecked(j + 1, NightPresets[j] == value);
+            }
             UpdateIndicators();
         }
 
@@ -2333,6 +2408,9 @@ namespace OmegaTube.Ui
                     break;
                 case Action.NightVolume:
                     if (i > 0 && i <= NightPresets.Length) SetNightVolume(NightPresets[i - 1]);
+                    break;
+                case Action.NightBrightness:
+                    if (i > 0 && i <= NightPresets.Length) SetNightBrightness(NightPresets[i - 1]);
                     break;
                 case Action.Speed:
                     sessionSpeed = Speeds[i];

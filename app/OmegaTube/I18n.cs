@@ -44,6 +44,10 @@ namespace OmegaTube
 
         private static readonly Dictionary<string, string> Fr = new Dictionary<string, string>
         {
+            ["Night mode"] = "Mode nuit",
+            ["Night brightness"] = "Luminosité nocturne",
+            ["Volume: {0}%"] = "Volume : {0} %",
+            ["Brightness: {0}%"] = "Luminosité : {0} %",
             ["Night volume"] = "Volume nocturne",
             ["Night volume: {0}%"] = "Volume nocturne : {0} %",
             ["Left / Right: adjust by 1%"] = "Gauche / Droite : régler de 1 %",
@@ -454,6 +458,10 @@ namespace OmegaTube
 
         private static readonly Dictionary<string, string> Es = new Dictionary<string, string>
         {
+            ["Night mode"] = "Modo nocturno",
+            ["Night brightness"] = "Brillo nocturno",
+            ["Volume: {0}%"] = "Volumen: {0} %",
+            ["Brightness: {0}%"] = "Brillo: {0} %",
             ["Night volume"] = "Volumen nocturno",
             ["Night volume: {0}%"] = "Volumen nocturno: {0} %",
             ["Left / Right: adjust by 1%"] = "Izquierda / Derecha: ajustar un 1 %",
@@ -864,6 +872,10 @@ namespace OmegaTube
 		
 		    private static readonly Dictionary<string, string> Cs = new Dictionary<string, string>
         {
+            ["Night mode"] = "Noční režim",
+            ["Night brightness"] = "Noční jas",
+            ["Volume: {0}%"] = "Hlasitost: {0} %",
+            ["Brightness: {0}%"] = "Jas: {0} %",
             ["Night volume"] = "Noční hlasitost",
             ["Night volume: {0}%"] = "Noční hlasitost: {0} %",
             ["Left / Right: adjust by 1%"] = "Vlevo / Vpravo: změna o 1 %",
@@ -1274,6 +1286,10 @@ namespace OmegaTube
         
 		    private static readonly Dictionary<string, string> Ru = new Dictionary<string, string>
         {
+            ["Night mode"] = "Ночной режим",
+            ["Night brightness"] = "Ночная яркость",
+            ["Volume: {0}%"] = "Громкость: {0} %",
+            ["Brightness: {0}%"] = "Яркость: {0} %",
             ["Night volume"] = "Ночная громкость",
             ["Night volume: {0}%"] = "Ночная громкость: {0} %",
             ["Left / Right: adjust by 1%"] = "Влево / Вправо: шаг 1 %",

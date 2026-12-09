@@ -39,7 +39,7 @@ namespace OmegaTube.Ui
         private static readonly HashSet<string> keptAsVideo = new HashSet<string>();
         private bool musicChecked;
 
-        private enum Focus { Hidden, Actions, Timeline, Buttons, Chapters, Suggestions, Section, Panel, UpNext }
+        private enum Focus { Hidden, Actions, Timeline, Buttons, Chapters, ChannelVideos, Suggestions, Section, Panel, UpNext }
         private enum Social { Channel, Subscribe, Like, Dislike, Save, Music }
 
         // A pill of the actions row: icon or avatar, then text; sized from its text.
@@ -142,6 +142,12 @@ namespace OmegaTube.Ui
         private int ChaptersH => chapterRow != null ? Theme.RowHeight : 0;   // what it pushes the rows below down by
         private bool HasChapters => chapterRow != null && chapterRow.Count > 0;
         private bool HasSuggestions => suggestions != null && suggestions.Count > 0;
+        private FeedRow channelRow;
+        private bool channelLoading;
+        private int ChannelH => channelRow != null ? Theme.RowHeight : 0;
+        private bool HasChannelVideos => channelRow != null && channelRow.Count > 0;
+        private Focus AfterChapters => HasChannelVideos ? Focus.ChannelVideos :
+            HasSuggestions ? Focus.Suggestions : Focus.Section;
         private NativeCore.PlayerStats stats;
         private List<SkipSegment> segments = new List<SkipSegment>();
         private SkipSegment offered;       // manual segment currently offered with the skip button
@@ -524,6 +530,7 @@ namespace OmegaTube.Ui
                 Toast(T("Night volume unavailable"));
             }
             live = info.Live;
+            TryLoadChannelVideos(info.ChannelId);
             if (item.IsList && info.Title.Length > 0)
             {
                 titleLabel.Text = info.Title;   // the card showed the list's name
@@ -758,6 +765,7 @@ namespace OmegaTube.Ui
                 return;
             }
             details = d;
+            TryLoadChannelVideos(d.ChannelId);
             // A single chapter cuts nothing: YouTube shows none either.
             chapters = d.Chapters.Count > 1 ? d.Chapters : new List<Chapter>();
             if (chapters.Count > 0 && !live)
@@ -943,9 +951,79 @@ namespace OmegaTube.Ui
                               c => YouTube.Playlist(item.Id, item.PlaylistId), 1920 - 40)
                 : new FeedRow(T("Suggested videos"), c => YouTube.Related(item.Id), 1920 - 40);
             // Set on the row itself: an initializer on the conditional above would apply to its last branch only.
-            suggestions.Position = new Position(40, SuggestionsY + ChaptersH);
+            suggestions.Position = new Position(40, SuggestionsY + ChaptersH + ChannelH);
             chrome.Add(suggestions);
             await suggestions.Load();
+        }
+
+        private void TryLoadChannelVideos(string channelId)
+        {
+            if (closing || channelLoading || channelRow != null || string.IsNullOrEmpty(channelId))
+            {
+                return;
+            }
+            channelLoading = true;
+            UiGuard.Fire("PlayerScreen.LoadChannelVideos", () => LoadChannelVideos(channelId));
+        }
+
+        // Channel() returns the Videos tab newest first. Locate the exact video ID,
+        // take a bounded window around it and reverse the window so Left means older.
+        // Never guess a position from a localized relative date or mix in related videos.
+        private async Task LoadChannelVideos(string channelId)
+        {
+            const int maxPages = 12, neighbours = 16;
+            var videos = new List<VideoItem>();
+            var seen = new HashSet<string>();
+            var tokens = new HashSet<string>();
+            string token = "";
+            int current = -1;
+            try
+            {
+                for (int pageIndex = 0; pageIndex < maxPages; pageIndex++)
+                {
+                    FeedPage page = await YouTube.Channel(channelId, token);
+                    if (closing) return;
+                    if (page.Error != null) break;
+                    foreach (VideoItem video in page.Items)
+                    {
+                        if (video.IsList || string.IsNullOrEmpty(video.Id) || !seen.Add(video.Id)) continue;
+                        if (string.IsNullOrEmpty(video.Channel)) video.Channel = item.Channel;
+                        if (video.Id == item.Id) current = videos.Count;
+                        videos.Add(video);
+                    }
+                    if (current >= 0 && videos.Count - current - 1 >= neighbours) break;
+                    token = page.Continuation;
+                    if (string.IsNullOrEmpty(token) || !tokens.Add(token)) break;
+                }
+                if (closing || current < 0 || videos.Count < 2) return;
+                int first = Math.Max(0, current - neighbours);
+                int last = Math.Min(videos.Count - 1, current + neighbours);
+                var window = videos.GetRange(first, last - first + 1);
+                window.Reverse();
+                channelRow = new FeedRow(T("Recent from channel"), c => Task.FromResult(new FeedPage()), 1920 - 40);
+                chrome.Add(channelRow);
+                channelRow.Seed(window, "");
+                channelRow.FocusAt(last - current);
+                LayoutPlaybackRows();
+            }
+            finally
+            {
+                channelLoading = false;
+            }
+        }
+
+        private void LayoutPlaybackRows()
+        {
+            chrome.SizeHeight = 1080 + ChromeLift + ChaptersH + ChannelH;
+            under.SizeHeight = ChromeLift + ChaptersH + ChannelH;
+            if (channelRow != null) channelRow.Position = new Position(40, SuggestionsY + ChaptersH);
+            if (suggestions != null) suggestions.PositionY = SuggestionsY + ChaptersH + ChannelH;
+            section.PositionY = SectionY + ChaptersH + ChannelH;
+            // Do not steal focus if the network response arrives while the user is browsing.
+            if (focus == Focus.ChannelVideos || focus == Focus.Suggestions || focus == Focus.Section)
+            {
+                ShowChrome(Focus.Hidden);
+            }
         }
 
         private async Task LoadSegments()
@@ -1422,7 +1500,7 @@ namespace OmegaTube.Ui
                     captionLabel.Show();
                 }
             }
-            captionLabel.PositionY = chrome.Visibility && focus != Focus.Hidden && focus != Focus.Suggestions && focus != Focus.Chapters
+            captionLabel.PositionY = chrome.Visibility && focus != Focus.Hidden && focus != Focus.Suggestions && focus != Focus.Chapters && focus != Focus.ChannelVideos
                 ? CaptionBottomChrome : CaptionBottomFree;
         }
 
@@ -1610,17 +1688,7 @@ namespace OmegaTube.Ui
             chapterRow.Position = new Position(40, SuggestionsY);
             chrome.Add(chapterRow);
             chapterRow.Seed(cards, "");
-            chrome.SizeHeight = 1080 + ChromeLift + ChaptersH;
-            under.SizeHeight = ChromeLift + ChaptersH;
-            if (suggestions != null)
-            {
-                suggestions.PositionY = SuggestionsY + ChaptersH;
-            }
-            section.PositionY = SectionY + ChaptersH;
-            if (focus == Focus.Suggestions || focus == Focus.Section)
-            {
-                ShowChrome(Focus.Hidden);   // already down there: keep the same row in view
-            }
+            LayoutPlaybackRows();
         }
 
         // The chapters' stills as local files (null: none, the card shows the video's thumbnail). YouTube serves them
@@ -1694,12 +1762,14 @@ namespace OmegaTube.Ui
             }
             section.SetFocused(focus == Focus.Section);
             float lift = focus == Focus.Chapters ? -ChromeLift
-                       : focus == Focus.Suggestions ? -ChromeLift - ChaptersH
-                       : focus == Focus.Section ? -(SectionY + ChaptersH - SectionScreenY) - section.Scroll : 0;
+                       : focus == Focus.ChannelVideos ? -ChromeLift - ChaptersH
+                       : focus == Focus.Suggestions ? -ChromeLift - ChaptersH - ChannelH
+                       : focus == Focus.Section ? -(SectionY + ChaptersH + ChannelH - SectionScreenY) - section.Scroll : 0;
             slide = Widgets.Slide(chrome, 0, lift, slide, 220);
             RefreshButtons();
             suggestions?.SetFocused(focus == Focus.Suggestions);
             chapterRow?.SetFocused(focus == Focus.Chapters);
+            channelRow?.SetFocused(focus == Focus.ChannelVideos);
             // Focused seek bar: bigger playhead and a thicker track.
             RefreshChips();
             UpdateStall();
@@ -1723,6 +1793,7 @@ namespace OmegaTube.Ui
             tooltip.Hide();
             suggestions?.SetFocused(false);
             chapterRow?.SetFocused(false);
+            channelRow?.SetFocused(false);
             section.SetFocused(false);
             SyncSkipPill();
         }
@@ -1895,7 +1966,7 @@ namespace OmegaTube.Ui
                     }
                     else if (key == "Down")
                     {
-                        ShowChrome(Focus.Suggestions);
+                        ShowChrome(AfterChapters);
                     }
                     else
                     {
@@ -1995,7 +2066,7 @@ namespace OmegaTube.Ui
                             }
                             else
                             {
-                                focus = HasSuggestions ? Focus.Suggestions : Focus.Section;
+                                focus = AfterChapters;
                             }
                             break;
                         case "Up":
@@ -2009,6 +2080,40 @@ namespace OmegaTube.Ui
                             }
                             HideChrome();
                             return true;
+                    }
+                    ShowChrome(Focus.Hidden);
+                    return true;
+
+                case Focus.ChannelVideos:
+                    switch (key)
+                    {
+                        case "Left":
+                            channelRow.Move(-1);
+                            break;
+                        case "Right":
+                            channelRow.Move(1);
+                            break;
+                        case "Return":
+                            VideoItem selected = channelRow.FocusedItem;
+                            if (selected != null && selected.Id != item.Id)
+                            {
+                                App.Replace(new PlayerScreen(App, selected));
+                            }
+                            else
+                            {
+                                HideChrome();
+                            }
+                            return true;
+                        case "Down":
+                            focus = HasSuggestions ? Focus.Suggestions : Focus.Section;
+                            break;
+                        case "Up":
+                            focus = HasChapters ? Focus.Chapters : Focus.Buttons;
+                            break;
+                        case "XF86Back":
+                        case "Escape":
+                            focus = Focus.Buttons;
+                            break;
                     }
                     ShowChrome(Focus.Hidden);
                     return true;
@@ -2032,7 +2137,11 @@ namespace OmegaTube.Ui
                             focus = Focus.Section;
                             break;
                         case "Up":
-                            if (HasChapters)
+                            if (HasChannelVideos)
+                            {
+                                focus = Focus.ChannelVideos;
+                            }
+                            else if (HasChapters)
                             {
                                 focus = Focus.Chapters;
                             }
@@ -2066,7 +2175,7 @@ namespace OmegaTube.Ui
                             focus = Focus.Timeline;
                             break;
                         case "Down":
-                            focus = HasSuggestions ? Focus.Suggestions : Focus.Section;
+                            focus = AfterChapters;
                             break;
                         case "Up":
                         case "XF86Back":
@@ -2083,6 +2192,7 @@ namespace OmegaTube.Ui
                         // Up from the description: back to the suggestions; Back: to the controls.
                         bool up = key == "Up";
                         focus = up && HasSuggestions ? Focus.Suggestions
+                              : up && HasChannelVideos ? Focus.ChannelVideos
                               : up && HasChapters ? Focus.Chapters
                               : Focus.Buttons;
                         if (focus == Focus.Chapters)

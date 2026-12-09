@@ -44,6 +44,7 @@ namespace OmegaTube
 
         private static readonly Dictionary<string, string> Fr = new Dictionary<string, string>
         {
+            ["Recent from channel"] = "Vidéos récentes de la chaîne",
             ["Night mode"] = "Mode nuit",
             ["Night brightness"] = "Luminosité nocturne",
             ["Volume: {0}%"] = "Volume : {0} %",
@@ -458,6 +459,7 @@ namespace OmegaTube
 
         private static readonly Dictionary<string, string> Es = new Dictionary<string, string>
         {
+            ["Recent from channel"] = "Vídeos recientes del canal",
             ["Night mode"] = "Modo nocturno",
             ["Night brightness"] = "Brillo nocturno",
             ["Volume: {0}%"] = "Volumen: {0} %",
@@ -872,6 +874,7 @@ namespace OmegaTube
 		
 		    private static readonly Dictionary<string, string> Cs = new Dictionary<string, string>
         {
+            ["Recent from channel"] = "Nedávná videa z kanálu",
             ["Night mode"] = "Noční režim",
             ["Night brightness"] = "Noční jas",
             ["Volume: {0}%"] = "Hlasitost: {0} %",
@@ -1286,6 +1289,7 @@ namespace OmegaTube
         
 		    private static readonly Dictionary<string, string> Ru = new Dictionary<string, string>
         {
+            ["Recent from channel"] = "Недавние видео канала",
             ["Night mode"] = "Ночной режим",
             ["Night brightness"] = "Ночная яркость",
             ["Volume: {0}%"] = "Громкость: {0} %",
@@ -1663,6 +1667,7 @@ namespace OmegaTube
         };
         private static readonly Dictionary<string, string> Pl = new Dictionary<string, string>
         {
+            ["Recent from channel"] = "Ostatnie z kanału",
             ["Night mode"] = "Tryb nocny",
             ["Night brightness"] = "Jasność nocna",
             ["Volume: {0}%"] = "Głośność: {0}%",

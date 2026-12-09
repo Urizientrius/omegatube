@@ -144,6 +144,22 @@ namespace OmegaTube.Ui
         private bool HasSuggestions => suggestions != null && suggestions.Count > 0;
         private FeedRow channelRow;
         private bool channelLoading;
+        // A short-lived, bounded snapshot of the last channel. Accessed on the UI thread.
+        // Reopening an adjacent episode need not issue another browse request.
+        private sealed class ChannelSnapshot
+        {
+            public string Id, Name;
+            public DateTime Created = DateTime.UtcNow;
+            public readonly List<VideoItem> Videos = new List<VideoItem>();
+            public readonly HashSet<string> Seen = new HashSet<string>();
+            public readonly HashSet<string> Tokens = new HashSet<string>();
+            public string Next = "";
+            public int Pages;
+            public bool Complete;
+        }
+        private static ChannelSnapshot recentChannel;
+        private static bool FreshChannel(ChannelSnapshot cache) =>
+            cache != null && DateTime.UtcNow - cache.Created < TimeSpan.FromMinutes(5);
         private int ChannelH => channelRow != null ? Theme.RowHeight : 0;
         private bool HasChannelVideos => channelRow != null && channelRow.Count > 0;
         private Focus AfterChapters => HasChannelVideos ? Focus.ChannelVideos :
@@ -466,6 +482,12 @@ namespace OmegaTube.Ui
             captionTick.Start();
             UiGuard.Fire("PlayerScreen.Start", Start);
             UiGuard.Fire("PlayerScreen.LoadSuggestions", LoadSuggestions);
+            // The video id is globally unique; adjacent videos can use the cached row even
+            // before playback/details have returned the channel id.
+            if (FreshChannel(recentChannel) && recentChannel.Seen.Contains(item.Id))
+            {
+                TryLoadChannelVideos(recentChannel.Id);
+            }
             UiGuard.Fire("PlayerScreen.LoadDetails", LoadDetails);
         }
 
@@ -966,49 +988,73 @@ namespace OmegaTube.Ui
             UiGuard.Fire("PlayerScreen.LoadChannelVideos", () => LoadChannelVideos(channelId));
         }
 
-        // Channel() returns the Videos tab newest first. Locate the exact video ID,
-        // take a bounded window around it and reverse the window so Left means older.
-        // Never guess a position from a localized relative date or mix in related videos.
+        // Channel() returns the Videos tab newest first. Show the first useful window
+        // immediately, then extend it without moving the user's selected video.
         private async Task LoadChannelVideos(string channelId)
         {
             const int maxPages = 12, neighbours = 16;
-            var videos = new List<VideoItem>();
-            var seen = new HashSet<string>();
-            var tokens = new HashSet<string>();
-            string token = "";
-            int current = -1;
+            ChannelSnapshot cache = recentChannel;
+            if (!FreshChannel(cache) || cache.Id != channelId)
+            {
+                cache = new ChannelSnapshot { Id = channelId, Name = "" };
+                recentChannel = cache;
+            }
             try
             {
-                for (int pageIndex = 0; pageIndex < maxPages; pageIndex++)
+                ShowChannelWindow(cache, neighbours);
+                while (!closing && !cache.Complete && cache.Pages < maxPages)
                 {
-                    FeedPage page = await YouTube.Channel(channelId, token);
+                    int current = cache.Videos.FindIndex(v => v.Id == item.Id);
+                    if (current >= 0 && cache.Videos.Count - current - 1 >= neighbours) break;
+                    FeedPage page = await YouTube.Channel(channelId, cache.Next);
                     if (closing) return;
                     if (page.Error != null) break;
+                    if (!string.IsNullOrEmpty(page.Title)) cache.Name = page.Title;
+                    string name = cache.Name;
+                    if (string.IsNullOrEmpty(name)) name = details?.Channel;
+                    if (string.IsNullOrEmpty(name)) name = info.Author;
                     foreach (VideoItem video in page.Items)
                     {
-                        if (video.IsList || string.IsNullOrEmpty(video.Id) || !seen.Add(video.Id)) continue;
-                        if (string.IsNullOrEmpty(video.Channel)) video.Channel = item.Channel;
-                        if (video.Id == item.Id) current = videos.Count;
-                        videos.Add(video);
+                        if (video.IsList || string.IsNullOrEmpty(video.Id) || !cache.Seen.Add(video.Id)) continue;
+                        // Channel pages use a different metadata layout: the generic parser
+                        // can mistake localized view counts or age for the channel name.
+                        video.Channel = name ?? "";
+                        video.Views = -1;
+                        video.Published = "";
+                        video.ChannelThumbnail = true;
+                        cache.Videos.Add(video);
                     }
-                    if (current >= 0 && videos.Count - current - 1 >= neighbours) break;
-                    token = page.Continuation;
-                    if (string.IsNullOrEmpty(token) || !tokens.Add(token)) break;
+                    cache.Pages++;
+                    cache.Next = page.Continuation;
+                    cache.Complete = string.IsNullOrEmpty(cache.Next) || !cache.Tokens.Add(cache.Next);
+                    ShowChannelWindow(cache, neighbours);
                 }
-                if (closing || current < 0 || videos.Count < 2) return;
-                int first = Math.Max(0, current - neighbours);
-                int last = Math.Min(videos.Count - 1, current + neighbours);
-                var window = videos.GetRange(first, last - first + 1);
-                window.Reverse();
-                channelRow = new FeedRow(T("Recent from channel"), c => Task.FromResult(new FeedPage()), 1920 - 40);
-                chrome.Add(channelRow);
-                channelRow.Seed(window, "");
-                channelRow.FocusAt(last - current);
-                LayoutPlaybackRows();
             }
             finally
             {
                 channelLoading = false;
+            }
+        }
+
+        private void ShowChannelWindow(ChannelSnapshot cache, int neighbours)
+        {
+            int current = cache.Videos.FindIndex(v => v.Id == item.Id);
+            if (closing || current < 0 || cache.Videos.Count < 2) return;
+            int first = Math.Max(0, current - neighbours);
+            int last = Math.Min(cache.Videos.Count - 1, current + neighbours);
+            var window = cache.Videos.GetRange(first, last - first + 1);
+            window.Reverse();
+            if (channelRow == null)
+            {
+                channelRow = new FeedRow(T("Recent from channel"), c => Task.FromResult(new FeedPage()), 1920 - 40);
+                chrome.Add(channelRow);
+                channelRow.Seed(window, "", item.Id);
+                LayoutPlaybackRows();
+            }
+            else
+            {
+                // Preserve both focus and loaded cards when older videos arrive.
+                channelRow.Seed(window, "", channelRow.FocusedItem?.Id ?? item.Id);
             }
         }
 

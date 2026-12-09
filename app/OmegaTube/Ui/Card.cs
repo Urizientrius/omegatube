@@ -34,6 +34,7 @@ namespace OmegaTube.Ui
         private bool TextLess => spec.Info == CardInfoStyle.None;
         private bool Boxed => spec.Info == CardInfoStyle.Box;
         private readonly ImageView thumb;
+        private bool thumbnailDisposed;
         private readonly ImageView info;   // classic: the box under the thumbnail; glass: the title panel on it
         private readonly View infoTopPatch;
         private readonly View progress;
@@ -175,9 +176,26 @@ namespace OmegaTube.Ui
                 ApplyFocusColors();
             }
 
-            if (!string.IsNullOrEmpty(Item.Thumbnail))
+            if (Item.ChannelThumbnail)
+            {
+                UiGuard.Fire("Card.LoadChannelThumbnail", LoadChannelThumbnail);
+            }
+            else if (!string.IsNullOrEmpty(Item.Thumbnail))
             {
                 Widgets.MaskedImage(thumb, Item.Thumbnail, Theme.ImagePath(spec.Mask));
+            }
+        }
+
+        private async System.Threading.Tasks.Task LoadChannelThumbnail()
+        {
+            string id = Item.Id;
+            string url = Item.Thumbnail;
+            string path = await ChannelThumbnailCache.Get(id, url);
+            if (thumbnailDisposed || Item.Id != id) return;
+            if (string.IsNullOrEmpty(path)) path = url;
+            if (!string.IsNullOrEmpty(path))
+            {
+                Widgets.MaskedImage(thumb, path, Theme.ImagePath(spec.Mask));
             }
         }
 
@@ -449,6 +467,7 @@ namespace OmegaTube.Ui
         // The focus outline is a child: a card going away must not take the shared preview ring (Hero's) with it.
         protected override void Dispose(DisposeTypes type)
         {
+            thumbnailDisposed = true;
             if (type == DisposeTypes.Explicit)
             {
                 foreach (View child in new List<View>(Children))

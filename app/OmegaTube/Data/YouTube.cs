@@ -9,6 +9,7 @@ namespace OmegaTube.Data
     public class VideoItem
     {
         public string Id, Title, Channel, Duration, Published, Thumbnail;
+        public bool ChannelThumbnail;   // recent-channel cards: bounded native image fetch + fallback
         public long Views = -1;   // view count (live: viewers), -1 when unknown; worded by I18n.Views / Watching
         public string Preview = "";   // animated-preview WebP (richThumbnail), empty when none
         public bool Live;

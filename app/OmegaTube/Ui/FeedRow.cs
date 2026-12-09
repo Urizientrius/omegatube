@@ -112,18 +112,18 @@ namespace OmegaTube.Ui
 
         // Items already fetched (a home shelf): no first request; the loader only gives the next pages.
         // Called again with the network version of a cached shelf: cards of the same videos are kept.
-        public void Seed(List<VideoItem> newItems, string nextContinuation)
+        public void Seed(List<VideoItem> newItems, string nextContinuation, string focusId = null)
         {
             fresh = true;
             continuation = nextContinuation ?? "";
-            ReplaceItems(newItems);
+            ReplaceItems(newItems, focusId);
             status.Text = items.Count == 0 ? T("No videos") : "";
             UpdateVisible();
         }
 
         // New items in place of the current ones. Existing cards of the same videos are reused (their
         // thumbnail is already there), the others are dropped; the focus index stays.
-        private void ReplaceItems(List<VideoItem> newItems)
+        private void ReplaceItems(List<VideoItem> newItems, string focusId = null)
         {
             if (FocusIndex < cards.Count)
             {
@@ -164,7 +164,8 @@ namespace OmegaTube.Ui
                 strip.Remove(c);
                 c.Dispose();
             }
-            FocusIndex = Math.Min(FocusIndex, Math.Max(0, items.Count - 1));
+            int requested = focusId == null ? -1 : items.FindIndex(v => v.Id == focusId);
+            FocusIndex = requested >= 0 ? requested : Math.Min(FocusIndex, Math.Max(0, items.Count - 1));
             slide = Widgets.Slide(strip, SlideX, stripY, slide);
         }
 
